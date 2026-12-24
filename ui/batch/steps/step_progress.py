@@ -293,6 +293,7 @@ class StepProgress:
                 height=3,
                 relief="solid",
                 borderwidth=1,
+                highlightbackground="#3a3a3a",
             )
             lbl.pack(side=tk.LEFT, padx=1, pady=2)
             self._thumb_labels[img_id] = lbl

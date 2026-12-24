@@ -16,20 +16,30 @@ import os
 import signal
 import sys
 import threading
-from functools import cache
 from multiprocessing.connection import wait
 
 _SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 _PARENT_DIED = 1
 
+#: Set before anything is stopped. What fails from then on fails because of
+#: the shutdown, and must not be recorded as the fault of an image.
+leaving = threading.Event()
 
-@cache  # once per process: there is one wakeup descriptor to own
+#: The process that has a watcher. A forked worker inherits this module and
+#: its parent's wakeup descriptor, but not the thread, so it needs its own.
+_watched_pid: int | None = None
+
+
 def install() -> None:
     """Stop owned processes on SIGTERM or SIGHUP. Call from the main thread.
 
     In a multiprocessing worker, the death of the parent counts as well: a
     worker waiting for its next job would otherwise wait for ever.
     """
+    global _watched_pid
+    if _watched_pid == os.getpid():
+        return
+    _watched_pid = os.getpid()
     reader, writer = os.pipe()
     os.set_blocking(writer, False)
     signal.set_wakeup_fd(writer, warn_on_full_buffer=False)
@@ -60,6 +70,7 @@ def _watch(reader: int) -> None:
 
 
 def _leave(code: int) -> None:
+    leaving.set()
     try:
         for child in multiprocessing.active_children():
             child.terminate()

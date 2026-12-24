@@ -11,10 +11,17 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
+from batch_runner_fakes import FakeExecutor, _make_config, _write_image
+
+from core import batch_runner
+from core.batch_runner import BatchRunner
+from core.state_manager import JobStatus
+from utils import shutdown
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -33,6 +40,25 @@ from utils import shutdown
 shutdown.install()
 print(own_a_server(), flush=True)
 tkinter.Tcl().eval("vwait forever")
+"""
+
+_FORKED = _OWN_A_SERVER + """
+import multiprocessing, os, time
+from utils import shutdown
+def worker(answers):
+    shutdown.install()
+    answers.put((own_a_server(), os.getpid()))
+    time.sleep(60)
+shutdown.install()
+context = multiprocessing.get_context("fork")
+answers = context.SimpleQueue()
+child = context.Process(target=worker, args=(answers,))
+child.start()
+server, pid = answers.get()
+child.terminate()
+child.join(8)
+print(server, pid, flush=True)
+time.sleep(60)
 """
 
 _BATCH = _OWN_A_SERVER + """
@@ -91,3 +117,48 @@ def test_a_terminated_application_takes_its_model_server_along(tmp_path: Path, s
 @pytest.mark.parametrize("signum", [signal.SIGTERM, signal.SIGKILL])
 def test_a_batch_takes_its_worker_and_the_workers_server_along(tmp_path: Path, signum: int) -> None:
     assert _left_behind(tmp_path, _BATCH, signum) == []
+
+
+def test_a_forked_worker_is_stopped_without_its_parent(tmp_path: Path) -> None:
+    # Fork is the default on Linux. The worker used to write the signal into
+    # its parent's descriptor: the parent left and the worker stayed.
+    script = tmp_path / "owner.py"
+    script.write_text(_FORKED)
+    with subprocess.Popen(  # noqa: S603 — this interpreter, on a script written above
+        [sys.executable, str(script)],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+    ) as owner:
+        assert owner.stdout is not None
+        try:
+            stopped = [int(pid) for pid in owner.stdout.readline().split()]
+            assert stopped, "signalling the worker ended its parent"
+            assert not any(map(_is_running, stopped))
+        finally:
+            owner.kill()
+
+
+def test_an_image_cut_off_by_the_shutdown_is_not_recorded_as_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _cut_off(*_args: object) -> None:
+        raise ConnectionError("the model server is gone")
+
+    monkeypatch.setattr(batch_runner, "ProcessPoolExecutor", FakeExecutor)
+    monkeypatch.setattr(batch_runner, "_process_single", _cut_off)
+    monkeypatch.setattr(shutdown, "leaving", threading.Event())
+    config = _make_config(tmp_path)
+    folder = Path(config.input_folder)
+    folder.mkdir()
+    _write_image(folder / "a.png")
+    runner = BatchRunner(config)
+    runner.start()
+    shutdown.leaving.set()
+    assert isinstance(runner._executor, FakeExecutor)
+    runner._executor.drain()
+
+    statuses = {record.status for record in runner._state.all_records().values()}
+    runner._running = False
+    runner.close()
+    assert statuses == {JobStatus.MASKING}

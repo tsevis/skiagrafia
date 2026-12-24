@@ -379,6 +379,9 @@ class BatchRunner:
         # echo of one death, not news about this image.
         if generation != self._pool_generation:
             return
+        # Left as it stands in the state, for a resume to pick up.
+        if shutdown.leaving.is_set():
+            return
         try:
             result = future.result()
             # Kept for both outcomes: a run that errored late can still have
