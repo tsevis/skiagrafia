@@ -378,7 +378,7 @@ class TestCreateTemplate:
         self, populated, single_view, tk_root, tmp_path, monkeypatch
     ) -> None:
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        single_view.canvas_panel.load_image(str(_write_image(tmp_path / "s.png")))
+        single_view.left_panel._image_path = str(_write_image(tmp_path / "s.png"))
 
         before = set(tk_root.winfo_children())
         populated._create_template()
@@ -401,7 +401,7 @@ class TestCreateTemplate:
         from core.batch_template import BatchTemplate
 
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        single_view.canvas_panel.load_image(str(_write_image(tmp_path / "s.png")))
+        single_view.left_panel._image_path = str(_write_image(tmp_path / "s.png"))
 
         before = set(tk_root.winfo_children())
         populated._create_template()
@@ -425,7 +425,7 @@ class TestCreateTemplate:
         self, populated, single_view, tk_root, tmp_path, monkeypatch
     ) -> None:
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        single_view.canvas_panel.load_image(str(_write_image(tmp_path / "s.png")))
+        single_view.left_panel._image_path = str(_write_image(tmp_path / "s.png"))
         switched: list[bool] = []
         single_view.app.switch_to_batch = lambda: switched.append(True)
 
