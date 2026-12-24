@@ -17,6 +17,7 @@ folder selection goes through _set_folder.
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -318,7 +319,10 @@ class TestStepProgress:
         step = batch_view._step_views[4]
 
         step.init_thumbnails([str(image_path)])
-        tk_root.update()
+        deadline = time.monotonic() + 5
+        while "source" not in step._thumb_refs and time.monotonic() < deadline:
+            tk_root.update()
+            time.sleep(0.01)
 
         assert "source" in step._thumb_labels
         assert step._thumb_labels["source"].cget("image")

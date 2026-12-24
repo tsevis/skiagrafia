@@ -71,6 +71,24 @@ class LocalServer:
         self.host = ""
         self.log = None
         self.timer: threading.Timer | None = None
+        self.closed = False
+
+    def stop_now(self) -> None:
+        """Stop for good, without the lock an inference in progress holds.
+
+        For a process on its way out. The interrupted request reads a dead
+        server as a reason to start its fallback model, so starting is
+        refused from here on.
+        """
+        self.closed = True
+        process = self.process
+        if process is None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
 
     def stop(self) -> None:
         with self.lock:
@@ -99,6 +117,8 @@ class LocalServer:
 
     def start(self, model: str) -> str:
         # Caller holds lock throughout the subsequent inference request.
+        if self.closed:
+            raise RuntimeError("Skiagrafia is closing.")
         if self.process and self.process.poll() is None and self.model == model:
             return self.host
         weights, projector = resolve_local_model(model)
@@ -122,6 +142,8 @@ class LocalServer:
         started = False
         try:
             while time.monotonic() < deadline:
+                if self.closed:
+                    raise RuntimeError("Skiagrafia is closing.")
                 if self.process.poll() is not None:
                     self.log.seek(0)
                     detail = self.log.read().decode(errors="replace")[-3000:]
@@ -145,7 +167,12 @@ class LocalServer:
 
 
 _SERVER = LocalServer()
-atexit.register(_SERVER.stop)
+atexit.register(_SERVER.stop_now)
+
+
+def stop_server_now() -> None:
+    """Stop this process's managed server, if it started one."""
+    _SERVER.stop_now()
 
 
 class ManagedVLMClient(LlamaCppVLMClient):
