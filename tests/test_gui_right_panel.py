@@ -166,7 +166,7 @@ class TestThumbnails:
         self, single_view, tk_root, tmp_path
     ) -> None:
         path = _write_image(tmp_path / "src.png")
-        single_view.left_panel._image_path = str(path)
+        single_view.canvas_panel.load_image(str(path))
         right = single_view.right_panel
         right.update_layers([_layer("chalice", bbox=(10, 10, 80, 70))])
         tk_root.update()
@@ -176,7 +176,7 @@ class TestThumbnails:
         self, single_view, tk_root, tmp_path
     ) -> None:
         path = _write_image(tmp_path / "src.png")
-        single_view.left_panel._image_path = str(path)
+        single_view.canvas_panel.load_image(str(path))
         right = single_view.right_panel
         right.update_layers([_layer("chalice")])
         tk_root.update()
@@ -185,12 +185,8 @@ class TestThumbnails:
     def test_out_of_bounds_bbox_does_not_raise(
         self, single_view, tk_root, tmp_path
     ) -> None:
-        # _build_thumbnail hands the bbox straight to Image.crop, which pads
-        # rather than clamping, so the crop can exceed the source. Kept
-        # modestly out of range on purpose: an extreme bbox really does
-        # allocate a crop that large (see the note in the commit message).
         path = _write_image(tmp_path / "src.png")
-        single_view.left_panel._image_path = str(path)
+        single_view.canvas_panel.load_image(str(path))
         right = single_view.right_panel
         right.update_layers([_layer("chalice", bbox=(-20, -20, 300, 260))])
         tk_root.update()
@@ -203,7 +199,7 @@ class TestThumbnails:
         # Image.crop pads rather than clamps, so an unclamped bbox allocates a
         # buffer the size of the bbox. Spy on the box actually handed to crop.
         path = _write_image(tmp_path / "src.png")  # 120x90
-        single_view.left_panel._image_path = str(path)
+        single_view.canvas_panel.load_image(str(path))
         boxes: list[tuple[int, int, int, int]] = []
         original = Image.Image.crop
 
@@ -229,7 +225,7 @@ class TestThumbnails:
         self, single_view, tk_root, tmp_path
     ) -> None:
         path = _write_image(tmp_path / "src.png")
-        single_view.left_panel._image_path = str(path)
+        single_view.canvas_panel.load_image(str(path))
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             single_view.right_panel.update_layers(
@@ -242,7 +238,7 @@ class TestThumbnails:
         self, single_view, tk_root, tmp_path
     ) -> None:
         path = _write_image(tmp_path / "src.png")
-        single_view.left_panel._image_path = str(path)
+        single_view.canvas_panel.load_image(str(path))
         single_view.right_panel.update_layers(
             [_layer("chalice", bbox=(500, 500, 600, 600))]
         )
@@ -252,7 +248,7 @@ class TestThumbnails:
     def test_missing_image_file_does_not_raise(
         self, single_view, tk_root, tmp_path
     ) -> None:
-        single_view.left_panel._image_path = str(tmp_path / "gone.png")
+        single_view.canvas_panel.load_image(str(tmp_path / "gone.png"))
         right = single_view.right_panel
         right.update_layers([_layer("chalice", bbox=(0, 0, 10, 10))])
         tk_root.update()

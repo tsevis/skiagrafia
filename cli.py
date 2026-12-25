@@ -241,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(asctime)s %(levelname)s %(name)s - %(message)s",
     )
 
+    from utils import shutdown
     from utils.preferences import load_preferences
 
     prefs = load_preferences()
@@ -250,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.detach:
         _detach()
         logger.info("running detached as pid %d", os.getpid())
+    # After detaching: threads do not survive a fork.
+    shutdown.install()
 
     args.output.mkdir(parents=True, exist_ok=True)
     if not config.confirmed_labels:

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import functools
+import inspect
 import logging
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -168,8 +170,34 @@ def _patch_get_extended_attention_mask() -> None:
     )
 
 
+def _patch_bert_embeddings_length() -> None:
+    """Accept `past_key_values_length` in `BertEmbeddings.forward`.
+
+    transformers 5.25 renamed it to `cache_length`; GroundingDINO's
+    `BertModelWarper.forward` still passes it under the old name.
+    """
+    try:
+        from transformers.models.bert.modeling_bert import BertEmbeddings
+    except (ImportError, AttributeError):
+        return
+
+    original = BertEmbeddings.forward
+    if "cache_length" not in inspect.signature(original).parameters:
+        return
+
+    @functools.wraps(original)
+    def forward(self: BertEmbeddings, *args: Any, **kwargs: Any) -> torch.Tensor:
+        if "past_key_values_length" in kwargs:
+            kwargs["cache_length"] = kwargs.pop("past_key_values_length")
+        return original(self, *args, **kwargs)
+
+    BertEmbeddings.forward = forward  # type: ignore[method-assign]
+    logger.info("Patched BertEmbeddings.forward for GroundingDINO compatibility")
+
+
 _patch_bert_head_mask()
 _patch_get_extended_attention_mask()
+_patch_bert_embeddings_length()
 
 # Ambiguous labels that GroundingDINO often fails to detect.
 # Maps short/ambiguous label → list of more specific synonyms to try.

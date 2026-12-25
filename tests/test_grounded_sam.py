@@ -536,3 +536,20 @@ def test_a_missing_model_library_names_the_folder_it_looked_in(tmp_path: Path) -
         client._load_dino()
     assert str(missing) in str(caught.value)
     assert "Preferences" in str(caught.value)
+
+
+def test_bert_embeddings_accept_the_length_argument_groundingdino_passes() -> None:
+    # transformers 5.25 renamed it, which broke every GroundingDINO detection.
+    from transformers import BertConfig
+    from transformers.models.bert.modeling_bert import BertEmbeddings
+
+    import models.grounded_sam  # noqa: F401 — importing it restores the old name
+
+    config = BertConfig(vocab_size=8, hidden_size=4, num_attention_heads=1, max_position_embeddings=6)
+    embeddings = BertEmbeddings(config).eval()
+    tokens = torch.tensor([[1, 2, 3]])
+
+    shifted = embeddings(input_ids=tokens, past_key_values_length=2)
+
+    expected = embeddings(input_ids=tokens, position_ids=torch.tensor([[2, 3, 4]]))
+    assert torch.equal(shifted, expected)

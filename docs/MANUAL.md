@@ -1,6 +1,6 @@
 # Skiagrafia User Manual
 
-*Version 0.3.1*
+*Version 0.6.0*
 
 Skiagrafia turns photographs into layered, masked, vectorized artwork using
 ML models that run entirely on your Mac. This manual walks through everything
@@ -18,7 +18,8 @@ from first launch to batch production.
 6. [Domain Guides](#6-domain-guides)
 7. [Preferences Reference](#7-preferences-reference)
 8. [Tips & Recipes](#8-tips--recipes)
-9. [FAQ](#9-faq)
+9. [Command Line](#9-command-line)
+10. [FAQ](#10-faq)
 
 ---
 
@@ -32,7 +33,8 @@ needs (offline mode, MPS fallback, cairo paths):
 ```
 
 The window opens in **Single** mode. Switch between Single and Batch with
-the segmented control in the title bar. A log of everything the app does is
+the **Single Image / Batch** control in the top bar. An about window opens at
+each launch; close it with Continue or Escape. A log of everything the app does is
 written to `~/.config/skiagrafia/skiagrafia.log`.
 
 ---
@@ -70,7 +72,7 @@ required to run.
 ## 3. Choosing a VLM Backend
 
 The "scan" step (identifying what's in the image) runs on a local
-vision-language model. Two backends are supported — pick one in
+vision-language model. Three backends are supported — pick one in
 **Preferences → Models → VLM backend**:
 
 ### Ollama (default)
@@ -97,8 +99,17 @@ vision-language model. Two backends are supported — pick one in
 - Qwen3-VL-8B is noticeably stronger than the 3B Ollama default — prefer
   this backend when you want the best labels and have the RAM.
 
-Use **Test connection** in Preferences → Models to verify either backend.
-Avoid running big models on both backends at the same time — they compete
+### Local (managed by the app)
+
+- Skiagrafia starts its own `llama-server` when it needs one, stops it after
+  three minutes without use, and stops it when the app closes.
+- Uses **Qwen3-VL-8B** first and **Gemma 4 12B** as fallback and reasoner
+  (*Local primary* and *Local fallback / reasoner* in Preferences).
+- Nothing is downloaded: `llama-server` must be installed, and the model
+  files must already be in the Hugging Face cache.
+
+Use **Test connection** in Preferences → Models to verify any backend.
+Avoid running big models on two backends at the same time — they compete
 for GPU memory.
 
 ---
@@ -116,30 +127,42 @@ The window has three panels: controls (left), canvas (center), layers (right).
    have a TOML knowledge pack for this kind of image (see
    [Domain Guides](#6-domain-guides)).
 
-3. **Scan.** The VLM proposes labels for the main objects. Detected boxes
+3. **Say what you want** *(optional)*. Type it in plain words under **What
+   should be selected?**, for example "All paper bags, exclude the car". The
+   menu below it sets the quality: `fast` (binary alpha), `balanced` (soft
+   edge per object) or `detailed` (full-resolution edges). **Find visible
+   components** also looks for the parts of each object.
+
+4. **Scan objects.** The VLM proposes labels for the main objects. Detected boxes
    appear on the canvas (semi-transparent, 40% opacity by default) with a
    confidence heatmap. Boxes covering the same object are deduplicated
    automatically.
 
-4. **Review the labels.**
+5. **Review the labels.**
    - Remove wrong labels with their ✕ button.
    - Add labels the model missed — type the name; the pipeline will find it
      with GroundingDINO even if the scan didn't.
    - You can also draw a **manual box** on the canvas for stubborn objects.
 
-5. **Adjust parameters** (all have sensible defaults):
-   - *SAM box / text thresholds* — lower finds more objects, higher is stricter.
-   - *VTracer corner / speckle / length* — vector smoothness vs. fidelity.
-   - *Bilateral filter* — mask edge cleanup strength.
+6. **Choose the destination and the output.** *Choose Destination Folder…*
+   sets where finished work goes; it is the same setting as in Preferences →
+   General. Tick **Structural SVG**, **Bitmap (TIFF alpha)** or both. The
+   *Corner*, *Speckle* and *Length* sliders trade vector smoothness for
+   fidelity. Detection thresholds are in Preferences → Pipeline.
 
-6. **Process.** The 10-step pipeline runs: detection → segmentation →
+7. **Process image.** The 10-step pipeline runs: detection → segmentation →
    child parts → alpha matting → vectorization. Progress appears in the
    status area.
 
-7. **Inspect layers** in the right panel. Toggle mask and vector overlays on
-   the canvas; each parent object and its parts are separate layers.
+8. **Inspect layers** in the right panel. Each parent object and its parts
+   are separate layers. Above the canvas, switch between **Original**,
+   **Masks**, **Alpha**, **Vectors** and **Composite**.
 
-8. **Export** — SVG (layered vectors), TIFF (per-layer RGBA with alpha),
+9. **Correct a layer.** Select it to rename it, refine its edge (*Apply name
+   and edge edits*), **Re-segment** it or **Delete** it. The files of the run
+   are rewritten to match.
+
+10. **Export** — SVG (layered vectors), TIFF (per-layer RGBA with alpha),
    plus one `all-objects` RGBA TIFF containing the union of every accepted
    object and no background. PNG and PDF remain available from Export.
 
@@ -150,7 +173,8 @@ The window has three panels: controls (left), canvas (center), layers (right).
 Batch mode is a six-step wizard for processing whole folders. The sidebar
 tracks your position; the bottom bar shows status and progress.
 
-1. **Import** — drop or select a folder of images. Select a saved run to
+1. **Import** — drop or select a folder of images, and choose the destination
+   folder. Select a saved run to
    restore its request, guide, and settings into a new editable batch; the
    required Interrogate and Triage review is performed again before output.
    **Resume selected batch** appears only for an interrupted GUI batch whose
@@ -161,7 +185,8 @@ tracks your position; the bottom bar shows status and progress.
 
 2. **Configure** — output mode (vector, bitmap, or both), recursion depth for
    child parts, VTracer quality, interrogation profile, fallback mode,
-   preferred VLM and text reasoner. You can create a quick domain guide here
+   preferred VLM and text reasoner. **Selection Request** says in plain words
+   what to select or leave out in every image. You can create a quick domain guide here
    or attach an existing one.
 
 3. **Interrogate** — the VLM scans every image and builds a live tag cloud
@@ -174,7 +199,8 @@ tracks your position; the bottom bar shows status and progress.
    until you approve.
 
 5. **Progress** — the same durable `BatchRunner` used for resume processes
-   the frozen inputs with per-image thumbnails, throughput (images/min), and
+   the frozen inputs with per-image thumbnails (they fill in while the batch
+   is already running), throughput (images/min), and
    ETA. On macOS it uses one warm model worker to avoid competing GPU replicas.
 
 6. **Output** — summary, foreground `all-objects` TIFF count, and direct SVG
@@ -198,6 +224,9 @@ Edit guides in **Preferences → Domain Guides**:
 - **Objects** — per object: canonical name, aliases, detector phrases
   (what GroundingDINO is asked to find), and child parts.
 - **Batch defaults** — preferred VLM, tiling on/off, fallback chain.
+- `closed_vocabulary = true` under `[domain]` in the TOML makes the listed
+  objects the only ones a model may propose. Anything else is refused and
+  named in the log.
 - The TOML preview updates live; guides are stored wherever you save them
   (batch folders get `skiagrafia_guide.toml`).
 
@@ -216,10 +245,19 @@ child parts skip redundant VLM queries.
 |-----|--------------|
 | **General** | Output directory, startup mode, session save, notifications |
 | **Models** | VLM backend (local / ollama / llamacpp), server URLs, primary/fallback/reasoner models, connection test, model library directory, installed-model list, Download missing |
-| **Pipeline** | SAM box/text thresholds, VTracer corner/speckle/length, bilateral filter, CPU workers, interrogation profile (`fast` / `balanced` / `deep`), fallback mode, tiled fallback |
+| **Pipeline** | Segmentation (`auto` / `mlx-sam3` / `sam2`), output quality, preserve fine paths, SAM box/text thresholds, VTracer corner/speckle/length, bilateral filter, CPU workers, interrogation profile (`fast` / `balanced` / `deep`), fallback mode, tiled fallback |
 | **Appearance** | Theme, scan preview boxes/labels/heatmap and opacities, canvas background, mask overlay opacity, vector overlay colour |
 | **Templates** | Saved batch templates |
 | **Domain Guides** | Guide editor with live TOML preview |
+
+Three mask options have no control in the window. Set them in
+`preferences.json` while the app is closed:
+
+| Key | Default | Effect |
+|-----|---------|--------|
+| `solid_masks` | `true` | Fills small holes, edge notches and shallow pockets |
+| `refine_edges` | `true` | Redraws each object's edge with BiRefNet; skipped if its folder is not in the model library |
+| `verify_objects` | `false` | Asks the VLM whether each detection is the object itself, not a picture of it. Slower: one question per detection |
 
 Interrogation profiles:
 
@@ -242,14 +280,35 @@ Interrogation profiles:
   manual boxes use SAM's multi-mask output and pick the fullest mask.
 - **Soft edges (hair, fur, glass)?** That's VitMatte's job — it runs
   automatically; export TIFF to get the soft alpha.
-- **Batch throughput** — set CPU workers to physical-core count minus 2;
-  each worker loads its own model copies, so RAM is the real limit.
+- **Batch throughput** — on a Mac a batch always uses one worker, whatever
+  *Max CPU workers* says: copies of the models would compete for one GPU.
 - **GPU memory pressure** — `ollama ps` shows what Ollama holds resident;
   models auto-unload after a few minutes of idle.
 
 ---
 
-## 9. FAQ
+## 9. Command Line
+
+The batch pipeline also runs without a window, for folders too large to sit
+in front of:
+
+```bash
+skiagrafia PAGES --output OUT --limit 3     # rehearse on three images first
+skiagrafia PAGES --output OUT --detach      # then the whole folder
+```
+
+- Without `--labels a,b`, the VLM is asked what is in each image. There is
+  no Triage step here, so rehearse with `--limit` first.
+- `--guide g.toml` applies a domain guide.
+- Running the same command again continues where it stopped: finished images
+  are skipped.
+- `--detach` keeps the run going after the Terminal window closes.
+
+The [README](../README.md#command-line) lists every option and exit code.
+
+---
+
+## 10. FAQ
 
 **Does anything leave my machine?**
 Images are not sent anywhere: inference runs on local models, unless an
@@ -264,6 +323,7 @@ and Preferences → Models → Download missing.
 **Where do outputs go?**
 Single mode: the output directory set in Preferences → General
 (default `~/Desktop/skiagrafia_out`). Batch mode: `<output>/<batch_id>/`.
+Files are sorted by format, in `svg/` and `tiff/`.
 
 **Can I use my own model names?**
 Yes, for two fields: *Ollama model name* and *Ollama text reasoner* in the
@@ -285,4 +345,5 @@ Point *Model library directory* (Preferences → Models) at your existing
 library and press Recheck in the wizard.
 
 **Can I script the pipeline without the GUI?**
-Yes — see the API Reference section of the [README](../README.md).
+Yes — for a folder, use the [command line](#9-command-line). For Python, see
+the API Reference section of the [README](../README.md).

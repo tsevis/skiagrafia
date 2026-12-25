@@ -8,11 +8,14 @@ from pathlib import Path
 from tkinter import ttk
 from typing import TYPE_CHECKING, cast
 
-from PIL import Image, ImageOps, ImageTk
+from PIL import ImageTk
 
+from ui.source_previews import PreviewFeed
 from ui.theme import is_macos
 
 logger = logging.getLogger(__name__)
+
+PREVIEW_POLL_MS = 100
 
 if TYPE_CHECKING:
     from core.batch_runner import BatchConfig
@@ -41,6 +44,7 @@ class StepProgress:
         self._summary_layer_total_base = 0.0
         self._runner = None
         self._runner_finished = False
+        self._preview_feed: PreviewFeed | None = None
 
         self.frame = ttk.Frame(parent, padding=16)
 
@@ -263,12 +267,15 @@ class StepProgress:
         The string-only identifier form is retained for callers that do not
         have local files available yet (and for the safe empty-state view).
         """
+        if self._preview_feed is not None:
+            self._preview_feed.cancel()
         for w in self._thumb_frame.winfo_children():
             w.destroy()
         self._thumb_labels.clear()
         self._thumb_refs.clear()
         self._thumb_key_by_source.clear()
 
+        sources: list[tuple[str, Path]] = []
         for image_path_or_id in image_paths_or_ids:
             source_path = Path(image_path_or_id)
             img_id = source_path.stem if source_path.is_file() else image_path_or_id
@@ -277,7 +284,6 @@ class StepProgress:
                 # the established compact stem for the first cell while
                 # giving later source paths an unambiguous status target.
                 img_id = image_path_or_id
-            photo = self._load_source_thumbnail(source_path) if source_path.is_file() else None
             lbl = tk.Label(
                 self._thumb_frame,
                 text="\u2014",
@@ -287,39 +293,38 @@ class StepProgress:
                 height=3,
                 relief="solid",
                 borderwidth=1,
+                highlightbackground="#3a3a3a",
             )
-            if photo is not None:
-                lbl.config(
-                    image=photo,
-                    text="\u2014",
-                    compound=tk.CENTER,
-                    width=0,
-                    height=0,
-                    highlightthickness=1,
-                    highlightbackground="#3a3a3a",
-                )
-                self._thumb_refs[img_id] = photo
             lbl.pack(side=tk.LEFT, padx=1, pady=2)
             self._thumb_labels[img_id] = lbl
             if source_path.is_file():
                 self._thumb_key_by_source[str(source_path)] = img_id
+                sources.append((img_id, source_path))
 
-    @staticmethod
-    def _load_source_thumbnail(source_path: Path) -> ImageTk.PhotoImage | None:
-        """Render a small, orientation-correct source preview for progress."""
-        try:
-            with Image.open(source_path) as image:
-                preview = ImageOps.exif_transpose(image).convert("RGB")
-                preview.thumbnail((48, 48), Image.Resampling.LANCZOS)
-        except (OSError, ValueError) as exc:
-            logger.warning("Could not create batch thumbnail for %s: %s", source_path, exc)
-            return None
+        self._preview_feed = PreviewFeed(sources, (48, 48), "#3a3a3a")
+        self._show_ready_previews(self._preview_feed)
 
-        canvas = Image.new("RGB", (48, 48), "#3a3a3a")
-        x = (canvas.width - preview.width) // 2
-        y = (canvas.height - preview.height) // 2
-        canvas.paste(preview, (x, y))
-        return ImageTk.PhotoImage(canvas)
+    def _show_ready_previews(self, feed: PreviewFeed) -> None:
+        """Move finished previews into their cells, until the feed runs out."""
+        if feed is not self._preview_feed:
+            return
+        if not self._thumb_frame.winfo_exists():
+            feed.cancel()
+            return
+        previews, more = feed.take()
+        for img_id, preview in previews:
+            photo = ImageTk.PhotoImage(preview)
+            # Only what the picture needs: the cell may already show a status.
+            self._thumb_labels[img_id].config(
+                image=photo,
+                compound=tk.CENTER,
+                width=0,
+                height=0,
+                highlightthickness=1,
+            )
+            self._thumb_refs[img_id] = photo
+        if more:
+            self._root.after(PREVIEW_POLL_MS, self._show_ready_previews, feed)
 
     def update_progress(self, progress: object) -> None:
         """Update metrics from a BatchProgress object."""

@@ -204,6 +204,11 @@ class CanvasPanel(CanvasDrawingMixin, CanvasEventsMixin):
         # Redraw on resize
         self._canvas.bind("<Configure>", self._on_canvas_resize)
 
+    @property
+    def source_image(self) -> Image.Image | None:
+        """The loaded image, upright and in RGB."""
+        return self._source_image
+
     def load_image(self, path: str) -> None:
         """Load an image file onto the canvas."""
         try:

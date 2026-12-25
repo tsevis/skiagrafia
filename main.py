@@ -32,6 +32,7 @@ configure_cairo_library_path()
 
 from rich.logging import RichHandler  # noqa: E402 — must follow configure_cairo_library_path()
 
+from utils import shutdown  # noqa: E402 — configured before imports above
 from utils.security import SecurityError  # noqa: E402 — configured before imports above
 
 # Log rotation — the file handler runs at DEBUG, so an unbounded file grows
@@ -164,6 +165,7 @@ def check_first_run(root: tk.Misc) -> None:
 def main() -> None:
     """Launch Skiagrafia."""
     setup_logging()
+    shutdown.install()
     logger = logging.getLogger(__name__)
     logger.info("Starting Skiagrafia")
 

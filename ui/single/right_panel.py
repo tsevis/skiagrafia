@@ -6,8 +6,9 @@ from pathlib import Path
 from tkinter import ttk
 from typing import TYPE_CHECKING
 
-from PIL import Image, ImageOps, ImageTk
+from PIL import ImageTk
 
+from ui.source_previews import crop_preview
 from ui.theme import get_layer_colour, is_macos
 
 if TYPE_CHECKING:
@@ -273,31 +274,17 @@ class RightPanel:
         )
         thumb.create_rectangle(0, 0, 56, 48, fill="#F3F1EC", outline="")
 
-        image_path = getattr(self._view.left_panel, "_image_path", None)
+        # The canvas already holds this image, decoded and upright. Opening the
+        # file here again, once per row, froze the window on large images.
+        source = self._view.canvas_panel.source_image
         bbox = layer.get("bbox")
-        if not image_path or not bbox:
+        if source is None or not bbox:
             return thumb
 
         try:
-            with Image.open(image_path) as source:
-                source = ImageOps.exif_transpose(source)
-                # Image.crop pads out-of-range boxes instead of clipping, so
-                # an oversized bbox allocates a buffer the size of the bbox
-                # rather than the image. The orchestrator widens boxes by
-                # BBOX_EXPAND_RATIO, so they can legitimately exceed bounds.
-                x0, y0, x1, y1 = bbox
-                x0 = max(0, min(source.width - 1, int(x0)))
-                y0 = max(0, min(source.height - 1, int(y0)))
-                x1 = max(x0 + 1, min(source.width, int(x1)))
-                y1 = max(y0 + 1, min(source.height, int(y1)))
-                crop = source.convert("RGB").crop((x0, y0, x1, y1))
-                crop.thumbnail((56, 48), Image.Resampling.LANCZOS)
-                preview = Image.new("RGB", (56, 48), "#F3F1EC")
-                offset = ((56 - crop.width) // 2, (48 - crop.height) // 2)
-                preview.paste(crop, offset)
-                photo = ImageTk.PhotoImage(preview)
-                thumb.create_image(28, 24, image=photo)
-                self._thumb_refs.append(photo)
+            photo = ImageTk.PhotoImage(crop_preview(source, bbox, (56, 48), "#F3F1EC"))
+            thumb.create_image(28, 24, image=photo)
+            self._thumb_refs.append(photo)
         except Exception:
             logger.warning("Failed to render layer thumbnail for %s", layer.get("label"), exc_info=True)
 

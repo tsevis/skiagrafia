@@ -737,6 +737,7 @@ Notes:
 
 ## License
 
-MIT Licence
+[MIT](LICENSE), except the Tsevis logo and the splash artwork in `ui/assets`,
+which are not licensed for reuse: remove or replace them in modified versions.
 
 Built with ❤️ for the design community.

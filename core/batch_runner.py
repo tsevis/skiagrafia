@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from core.factory import build_capabilities, build_knowledge_pack
 from core.orchestrator import Orchestrator, PipelineResult, peak_resident_mb
 from core.state_manager import JobRecord, JobStatus, StateManager
+from utils import shutdown
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +194,11 @@ def _worker_orchestrator(config_json: str) -> Orchestrator:
     )
 
 
+def _new_pool(workers: int) -> ProcessPoolExecutor:
+    """A pool whose workers go away with this process, models included."""
+    return ProcessPoolExecutor(max_workers=workers, initializer=shutdown.install)
+
+
 class BatchRunner:
     """ProcessPoolExecutor batch coordinator.
 
@@ -317,7 +323,7 @@ class BatchRunner:
         # memory and contend for Metal. Reuse one warm worker on this path.
         workers = 1 if sys.platform == "darwin" or self._config.vlm_backend == "local" else self._config.max_workers
         self._pool_workers = workers
-        self._executor = ProcessPoolExecutor(max_workers=workers)
+        self._executor = _new_pool(workers)
 
         for img_path in self._image_paths:
             image_id = self._image_ids[str(img_path)]
@@ -372,6 +378,9 @@ class BatchRunner:
         # A future from a pool that has already died and been replaced: the
         # echo of one death, not news about this image.
         if generation != self._pool_generation:
+            return
+        # Left as it stands in the state, for a resume to pick up.
+        if shutdown.leaving.is_set():
             return
         try:
             result = future.result()
@@ -522,7 +531,7 @@ class BatchRunner:
         old_executor, self._executor = self._executor, None
         if old_executor is not None:
             old_executor.shutdown(wait=False)
-        self._executor = ProcessPoolExecutor(max_workers=self._pool_workers)
+        self._executor = _new_pool(self._pool_workers)
         config_dict = self._config.model_dump()
         for image_id in self._submission_order:
             if image_id not in outstanding:

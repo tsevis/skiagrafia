@@ -76,6 +76,7 @@ skiagrafia/
 ├── ui/                             # Tkinter desktop application
 │   ├── main_window.py              # App shell and Single/Batch switching
 │   ├── container_utils.py          # Clearing a container, reporting what it cannot
+│   ├── source_previews.py          # Previews of source images, off the UI thread
 │   ├── setup_wizard.py             # Core-model and VLM setup checks/download UI
 │   ├── single/                     # Editable three-panel Single Image workflow
 │   │   ├── left_panel.py           # Labels, scan and pipeline parameters
@@ -103,7 +104,8 @@ skiagrafia/
 │   ├── coord_math.py               # Crop, remap and bounding-box transforms
 │   ├── mps_utils.py                # PyTorch MPS/CPU selection
 │   ├── cairo_support.py            # Optional Cairo export support
-│   └── thumbnail.py                # Source and SVG thumbnail utilities
+│   ├── shutdown.py                 # Stops the model server and workers on a signal
+│   └── thumbnail.py                # SVG thumbnail utilities
 │
 ├── tests/                          # Deterministic unit, pipeline and GUI tests
 │   ├── test_factory.py             # Backend selection and MLX wiring

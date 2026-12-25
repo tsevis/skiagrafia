@@ -19,3 +19,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Exceptions: the Tsevis logo and the splash artwork
+
+The licence above does not cover the following, in any file or form:
+
+- the Tsevis logo (the white standing figure with outstretched arms on a blue
+  square), including ui/assets/TVDLogo.png
+- the splash artwork, ui/assets/SplashKeyArt.png
+
+These are Copyright (c) Charis Tsevis, all rights reserved. They may be
+redistributed only as part of unmodified copies of this software. Remove or
+replace them in any modified version.
