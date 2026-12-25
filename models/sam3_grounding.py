@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from models.sam3_scoring import SelectionPolicy, select_queries
+from models.sam3_scoring import SelectionPolicy, distinct_instances, select_queries
 
 
 @dataclass(frozen=True)
@@ -86,10 +86,11 @@ def ground_text_prompt(
         return empty
 
     boxes, masks = _materialise(outputs, selection.indices, width, height)
+    kept = distinct_instances(masks) if selection.rescued else list(range(len(masks)))
     return GroundedInstances(
-        boxes=boxes,
-        masks=masks,
-        scores=selection.scores,
+        boxes=boxes[kept],
+        masks=masks[kept],
+        scores=[selection.scores[index] for index in kept],
         presence=presence,
         rescued=selection.rescued,
     )
