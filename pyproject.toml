@@ -29,7 +29,7 @@ dependencies = [
     "ftfy>=6.3.1",
     # GroundingDINO's BERT wrapper needs a small compatibility shim for the
     # removed mask helper in transformers 5; use a patched supported line.
-    "transformers>=5.10,<6",
+    "transformers>=5.25,<6",
     "accelerate",
     # Required by the Grounded-SAM-2 source packages (grounding_dino + sam2)
     "supervision",
