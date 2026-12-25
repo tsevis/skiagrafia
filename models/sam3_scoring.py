@@ -23,8 +23,11 @@ from 0.0026 to 0.9363 and the query over the unchanged cube pixels then scores
 0.472 instead of 0.0021.
 
 So presence stays the primary rule, and a bounded rescue runs only when it has
-rejected the entire image: the single best-localised query is kept, provided it
-clears ``localization_confidence``. Speculative part labels set
+rejected the entire image: the queries that clear ``localization_confidence``
+are kept. It used to keep only the best of them, which returned one iPhone from
+a photograph of three. On a sample of that corpus and of a book on Apple, the
+other confident queries were the object's neighbours in the same photograph,
+or a second reading of the same object, which ``distinct_instances`` removes. Speculative part labels set
 ``require_presence`` and keep the strict rule, because for a part the
 recognition question is genuinely open -- on this corpus a presence-free rule
 would accept "printer" on g4cube.png at 0.901 and "mouse" on imac_dal.png at
@@ -78,7 +81,8 @@ class Selection:
         the object at all. The two never appear in the same call.
     rescued:
         True when the presence gate rejected the image and the localisation
-        rescue supplied the result.
+        rescue supplied the result. Such queries may overlap each other; see
+        ``distinct_instances``.
     """
 
     indices: list[int]
@@ -121,7 +125,26 @@ def select_queries(
     if policy.require_presence:
         return empty
 
-    best = int(np.argmax(query_probs))
-    if float(query_probs[best]) <= policy.localization_confidence:
+    localized = [int(i) for i in order if query_probs[i] > policy.localization_confidence]
+    if not localized:
         return empty
-    return Selection([best], [float(query_probs[best])], rescued=True)
+    return Selection(localized, [float(query_probs[i]) for i in localized], rescued=True)
+
+
+#: Two masks sharing this much of the smaller one are readings of one object.
+SAME_OBJECT_OVERLAP = 0.5
+
+
+def distinct_instances(masks: NDArray[np.uint8]) -> list[int]:
+    """Indices of the masks, given best first, that a better one does not cover."""
+    kept: list[int] = []
+    solid = masks > 127
+    areas = [int(np.count_nonzero(mask)) for mask in solid]
+    for index, mask in enumerate(solid):
+        if not any(
+            np.count_nonzero(mask & solid[other])
+            > SAME_OBJECT_OVERLAP * min(areas[index], areas[other])
+            for other in kept
+        ):
+            kept.append(index)
+    return kept

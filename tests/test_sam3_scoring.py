@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from models.sam3_scoring import SelectionPolicy, select_queries
+from models.sam3_scoring import SelectionPolicy, distinct_instances, select_queries
 
 
 def _policy(**overrides: float | bool) -> SelectionPolicy:
@@ -31,9 +31,26 @@ def test_a_confident_query_survives_a_collapsed_presence_score() -> None:
     assert select_queries(probs, presence=0.0026, policy=_policy()).indices == [0]
 
 
-def test_the_rescue_returns_only_the_dominant_query() -> None:
-    probs = np.array([0.816, 0.790, 0.173], dtype=np.float32)
-    assert select_queries(probs, presence=0.0026, policy=_policy()).indices == [0]
+def test_the_rescue_returns_every_confident_query() -> None:
+    """One photograph of three iPhones, front, side and back, prompted "iPhone".
+
+    The scores are the measured ones. Only the front used to come back.
+    """
+    probs = np.array([0.88, 0.92, 0.31, 0.84], dtype=np.float32)
+    assert select_queries(probs, presence=0.108, policy=_policy()).indices == [1, 0, 3]
+
+
+def _strip(start: int, stop: int) -> np.ndarray:
+    mask = np.zeros((4, 100), dtype=np.uint8)
+    mask[:, start:stop] = 255
+    return mask
+
+
+def test_a_second_reading_of_the_same_object_is_not_another_instance() -> None:
+    # An iPod, the same iPod with its earphones, and the one beside it, which
+    # it overlaps slightly.
+    ipod, with_earphones, neighbour = _strip(10, 40), _strip(5, 50), _strip(38, 80)
+    assert distinct_instances(np.stack([ipod, with_earphones, neighbour])) == [0, 2]
 
 
 def test_the_rescue_needs_a_confident_localization() -> None:

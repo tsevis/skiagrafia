@@ -145,8 +145,9 @@ class MLXSAM3:
                     grounded = self._ground(image, label, require_presence)
                     if grounded.rescued:
                         logger.info(
-                            "MLX SAM 3 presence score %.4f rejected '%s'; kept the "
-                            "best localisation instead", grounded.presence, label,
+                            "MLX SAM 3 presence score %.4f rejected '%s'; kept %d "
+                            "confident localisation(s) instead",
+                            grounded.presence, label, len(grounded.scores),
                         )
                     results = self._detections(image, label, grounded)
                     if results:
